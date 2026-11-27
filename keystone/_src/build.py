@@ -14,6 +14,7 @@ Placeholders:
 
 Run:  python3 _src/build.py      (writes the finished pages next to _src/)
 """
+import time
 import json
 import pathlib
 import re
@@ -93,6 +94,23 @@ def render(text, meta, depth=0):
 IMG_WIDTHS = (480, 960, 1440)
 
 
+def faq_schema(body):
+    """schema.org FAQPage from the .faq accordions on a page."""
+    qs = re.findall(r'<details[^>]*><summary>(.*?)<i>.*?</summary><p class="faq__a">(.*?)</p></details>', body, re.S)
+    if not qs:
+        return ""
+    clean = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h)).replace("&amp;", "&").strip()
+    items = [{"@type": "Question", "name": clean(q), "acceptedAnswer": {"@type": "Answer", "text": clean(a)}} for q, a in qs]
+    return '  <script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": items}) + '</script>\n'
+
+
+def write_seo(pages):
+    urls = [SITE_URL + "/" + ("" if n == "index.html" else n) for n in pages]
+    (ROOT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+    (ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+
 def responsive_images(html):
     """Give every photo a srcset of the pre-sized variants (480/960/1440 + original)
     and async decoding, so phones and laptops never decode a 2000px file they
@@ -117,8 +135,12 @@ def responsive_images(html):
     return re.sub(r"<img\b[^>]*>", fix, html)
 
 
+BUILD_ID = str(int(time.time()))
+
+
 def build():
     layout = (SRC / "partials" / "layout.html").read_text()
+    indexed = []
     for page in sorted((SRC / "pages").glob("*.html")):
         raw = page.read_text()
         m = re.match(r"\s*<!--meta\s*(\{.*?\})\s*-->", raw, re.S)
@@ -128,11 +150,17 @@ def build():
         meta["canonical"] = SITE_URL + "/" + ("" if page.name == "index.html" else page.name)
         meta.setdefault("og_image", "assets/img/og-card.jpg?v=2")
         meta["site_url"] = SITE_URL
+        meta["build"] = BUILD_ID
+        meta.setdefault("robots", "index, follow")
+        meta["faq_schema"] = faq_schema(body)
         meta.setdefault("htmlclass", "")
         html = render(layout, meta)
         html = html.replace("{{BODY}}", render(body, meta))
         (ROOT / page.name).write_text(responsive_images(html))
         print("built", page.name)
+        if "noindex" not in meta.get("robots", "") and page.name != "404.html":
+            indexed.append(page.name)
+    write_seo(indexed)
 
 
 if __name__ == "__main__":

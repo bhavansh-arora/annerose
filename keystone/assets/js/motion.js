@@ -19,6 +19,8 @@
     $$("[data-hero-split]").forEach(function (h) { h.style.visibility = "visible"; });
     $$("[data-count]").forEach(function (el) { el.textContent = el.getAttribute("data-count"); });
     $$(".hl").forEach(function (h) { h.classList.add("is-on"); });
+    window.KPH = window.KPH || {};
+    window.KPH.motion = { start: function () {}, stop: function () {} };
     return;
   }
 
@@ -35,12 +37,42 @@
     lenis.on("scroll", ST.update);
     gsap.ticker.add(function (time) { lenis.raf(time * 1000); });
     gsap.ticker.lagSmoothing(0);
-    $$('a[href^="#"]').forEach(function (a) {
-      a.addEventListener("click", function (e) {
-        var id = a.getAttribute("href"); if (id.length < 2) return;
-        var t = document.querySelector(id); if (!t) return;
-        e.preventDefault(); lenis.scrollTo(t, { offset: -90, duration: 1.2 });
-      });
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return;
+      var id = a.getAttribute("href"); if (id.length < 2) return;
+      var el = document.getElementById(id.slice(1)); if (!el) return;
+      e.preventDefault(); lenis.scrollTo(el, { offset: -90, duration: 1.2 });
+    });
+  }
+
+  /* ---------- labelled cursor + magnetic buttons (mouse only) ---------- */
+  if (fine) {
+    var cursor = document.createElement("div"); cursor.className = "cursor"; cursor.setAttribute("aria-hidden", "true");
+    cursor.innerHTML = "<span></span>"; document.body.appendChild(cursor);
+    var cLabel = cursor.firstChild;
+    var cx = gsap.quickTo(cursor, "x", { duration: .35, ease: "power3" }), cy = gsap.quickTo(cursor, "y", { duration: .35, ease: "power3" });
+    var LABELS = [["a.case, a.lead-story", "Read"], ["a.post", "Read"], ["a.sx__tile", "Explore"], ["a.plist__row", "View"], ["a.film__card", "View"], [".tilemap .st[data-tip]", "Built here"]];
+    window.addEventListener("pointermove", function (e) { if (e.pointerType === "mouse") { cx(e.clientX); cy(e.clientY); } }, { passive: true });
+    document.addEventListener("pointerover", function (e) {
+      if (e.pointerType !== "mouse" || !e.target.closest) return;
+      var text = "";
+      for (var i = 0; i < LABELS.length; i++) { if (e.target.closest(LABELS[i][0])) { text = LABELS[i][1]; break; } }
+      if (text) cLabel.textContent = text;
+      cursor.classList.toggle("is-on", !!text);
+    });
+    document.documentElement.addEventListener("pointerleave", function () { cursor.classList.remove("is-on"); });
+    document.addEventListener("click", function () { cursor.classList.remove("is-on"); });
+
+    /* buttons lean toward the pointer, then spring back */
+    document.addEventListener("pointermove", function (e) {
+      if (e.pointerType !== "mouse" || !e.target.closest) return;
+      var b = e.target.closest(".btn"); if (!b) return;
+      var r = b.getBoundingClientRect();
+      gsap.to(b, { x: (e.clientX - r.left - r.width / 2) * .22, y: (e.clientY - r.top - r.height / 2) * .3, duration: .4, ease: "power3.out", overwrite: "auto" });
+    }, { passive: true });
+    document.addEventListener("pointerout", function (e) {
+      var b = e.target.closest && e.target.closest(".btn"); if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+      gsap.to(b, { x: 0, y: 0, duration: .7, ease: "elastic.out(1, .45)", overwrite: "auto" });
     });
   }
 
@@ -111,8 +143,9 @@
   }
 
   /* ---------- pinned scenes (created first so later triggers account for their spacing) ---------- */
+  var mm = null, ctx = null, started = false;
   function scenes() {
-    var mm = gsap.matchMedia();
+    mm = gsap.matchMedia();
 
     /* process: the four steps travel sideways while the section holds (desktop) */
     mm.add("(min-width: 1100px) and (min-height: 700px)", function () {
@@ -162,7 +195,7 @@
     var itl = gsap.timeline({ delay: doc.classList.contains("is-entering") ? .7 : 0 });
     $$("[data-hero-split]").forEach(function (h) {
       var sp = splitLines(h); h.style.visibility = "visible";
-      itl.fromTo(sp.lines, { yPercent: 110 }, { yPercent: 0, duration: 1.3, stagger: .1, onComplete: function () { sp.revert(); requestAnimationFrame(function () { requestAnimationFrame(function () { $$(".hl", h).forEach(function (x) { x.classList.add("is-on"); }); }); }); } }, .05);
+      itl.fromTo(sp.lines, { opacity: 0, yPercent: 45 }, { opacity: 1, yPercent: 0, duration: .9, stagger: .08, ease: "power3.out", onComplete: function () { sp.revert(); requestAnimationFrame(function () { requestAnimationFrame(function () { $$(".hl", h).forEach(function (x) { x.classList.add("is-on"); }); }); }); } }, .05);
     });
     var rings = $$(".hero__rings i"), sun = $(".hero__sun"), inset = $(".hero__inset");
     if (rings.length) itl.fromTo(rings, { opacity: 0, scale: .92 }, { opacity: function (i) { return [1, .8, .45][i]; }, scale: 1, duration: 1.6, stagger: .12, transformOrigin: "50% 100%" }, .35);
@@ -217,7 +250,7 @@
     $$("[data-split]").forEach(function (el) {
       var s = splitLines(el);
       gsap.to(s.lines, {
-        y: 0, duration: 1.25, stagger: .09,
+        opacity: 1, y: 0, duration: .75, stagger: .07, ease: "power3.out",
         scrollTrigger: { trigger: el, start: "top 95%", once: true },
         onComplete: function () {
           s.revert();
@@ -232,14 +265,14 @@
 
     /* eyebrows and side copy */
     $$(".head .tag, .head__side").forEach(function (el) {
-      gsap.from(el, { opacity: 0, x: el.classList.contains("tag") ? -24 : 0, y: el.classList.contains("tag") ? 0 : 24, duration: 1.1, scrollTrigger: { trigger: el, start: "top 95%", once: true } });
+      gsap.from(el, { opacity: 0, x: el.classList.contains("tag") ? -24 : 0, y: el.classList.contains("tag") ? 0 : 18, duration: .6, scrollTrigger: { trigger: el, start: "top 95%", once: true } });
     });
 
     /* ---------- cards: staggered rise ---------- */
     gsap.set("[data-reveal]", { y: 36, scale: .985 });
     ST.batch("[data-reveal]", {
       start: "top 99%", once: true,
-      onEnter: function (els) { gsap.to(els, { opacity: 1, y: 0, scale: 1, duration: 1, stagger: .08, overwrite: true, clearProps: "transform" }); }
+      onEnter: function (els) { gsap.to(els, { opacity: 1, y: 0, scale: 1, duration: .6, stagger: .06, ease: "power3.out", overwrite: true, clearProps: "transform" }); }
     });
 
     /* ---------- photos: arches unveil from the base, every photo settles from a zoom ---------- */
@@ -247,25 +280,25 @@
       if (a.closest("[hidden]") || a.closest(".mega") || a.closest(".hero")) return;
       var r = getComputedStyle(a).borderBottomLeftRadius || "28px";
       gsap.fromTo(a, { clipPath: "inset(0% 0% 100% 0% round 999px 999px " + r + " " + r + ")" },
-        { clipPath: "inset(0% 0% 0% 0% round 999px 999px " + r + " " + r + ")", duration: 1.5, ease: "expo.inOut", clearProps: "clipPath", scrollTrigger: { trigger: a, start: "top 95%", once: true } });
+        { clipPath: "inset(0% 0% 0% 0% round 999px 999px " + r + " " + r + ")", duration: .95, ease: "power3.inOut", clearProps: "clipPath", scrollTrigger: { trigger: a, start: "top 95%", once: true } });
     });
     $$(".arch img, .tile--photo > img, .case__img img, .study__img img, .lead-story figure img, .post figure img, .office__img img, .collage img").forEach(function (img) {
       if (img.closest(".hero, .ph, .mega, [hidden], .leader__portrait")) return;
       var base = gsap.getProperty(img, "scale") || 1;
-      gsap.fromTo(img, { scale: base * 1.28 }, { scale: base, duration: 2, scrollTrigger: { trigger: img.parentNode, start: "top 95%", once: true } });
+      gsap.fromTo(img, { scale: base * 1.22 }, { scale: base, duration: 1.4, scrollTrigger: { trigger: img.parentNode, start: "top 95%", once: true } });
     });
 
     /* manifesto: words light up as you read; footnotes rise */
     $$(".manifesto__foot").forEach(function (f) {
-      gsap.from(f.children, { opacity: 0, y: 26, duration: 1, stagger: .1, scrollTrigger: { trigger: f, start: "top 95%", once: true } });
+      gsap.from(f.children, { opacity: 0, y: 18, duration: .6, stagger: .07, scrollTrigger: { trigger: f, start: "top 95%", once: true } });
     });
     $$(".manifesto__k").forEach(function (k) {
-      gsap.from(k, { opacity: 0, duration: 1.2, scrollTrigger: { trigger: k, start: "top 95%", once: true } });
+      gsap.from(k, { opacity: 0, duration: .6, scrollTrigger: { trigger: k, start: "top 95%", once: true } });
     });
 
     /* project list: rows rise in */
     $$("[data-plist]").forEach(function (list) {
-      gsap.from($$(".plist__row, .plist__more", list), { opacity: 0, y: 34, duration: 1, stagger: .07, scrollTrigger: { trigger: list, start: "top 95%", once: true } });
+      gsap.from($$(".plist__row, .plist__more", list), { opacity: 0, y: 22, duration: .55, stagger: .05, scrollTrigger: { trigger: list, start: "top 95%", once: true } });
     });
 
     /* word-by-word highlight on scroll */
@@ -299,7 +332,7 @@
 
     /* process: step numbers pop in after their cards */
     $$(".flow").forEach(function (f) {
-      gsap.from($$(".flow__n", f), { scale: 0, rotate: -90, duration: .9, stagger: .14, delay: .45, ease: "back.out(2)", scrollTrigger: { trigger: f, start: "top 95%", once: true } });
+      gsap.from($$(".flow__n", f), { scale: 0, rotate: -90, duration: .6, stagger: .1, delay: .25, ease: "back.out(2)", scrollTrigger: { trigger: f, start: "top 95%", once: true } });
     });
 
     /* utility-scale phases: the dot travels the rail as you scroll past */
@@ -315,7 +348,7 @@
     /* check lists tick in */
     $$(".checks").forEach(function (c) {
       if (c.closest("[hidden]")) return;
-      gsap.from($$("li", c), { opacity: 0, x: -16, duration: .8, stagger: .07, scrollTrigger: { trigger: c, start: "top 95%", once: true } });
+      gsap.from($$("li", c), { opacity: 0, x: -12, duration: .5, stagger: .05, scrollTrigger: { trigger: c, start: "top 95%", once: true } });
     });
 
     /* CTA panel grows into place */
@@ -326,9 +359,13 @@
     /* footer wordmark letters rise */
     var word = $(".footer__word");
     if (word) {
-      var txt = word.textContent; word.textContent = "";
-      txt.split("").forEach(function (ch) { var s = document.createElement("span"); s.className = "ch"; s.textContent = ch; word.appendChild(s); });
-      gsap.from($$(".ch", word), { yPercent: 70, opacity: 0, rotate: 6, duration: 1.4, stagger: .05, scrollTrigger: { trigger: word, start: "top 98%", once: true } });
+      if (!$(".ch", word)) {
+        var txt = word.textContent; word.textContent = "";
+        txt.split("").forEach(function (ch) { var s = document.createElement("span"); s.className = "ch"; s.textContent = ch; word.appendChild(s); });
+      }
+      /* replays each time the footer comes back into view */
+      var wtl = gsap.timeline({ paused: true }).from($$(".ch", word), { yPercent: 70, opacity: 0, rotate: 6, duration: 1.2, stagger: .05 });
+      ST.create({ trigger: word, start: "top 98%", onEnter: function () { wtl.restart(); }, onLeaveBack: function () { wtl.pause(0); } });
     }
 
     /* ---------- client marquee: speeds up and follows scroll direction ---------- */
@@ -360,12 +397,31 @@
       });
     });
 
-    window.addEventListener("load", function () { ST.refresh(); });
   }
 
-  function start() {
-    if (window.__kphReady) init();
-    else document.addEventListener("kph:ready", init, { once: true });
+  function run() { if (ctx) stop(); started = true; ctx = gsap.context(function () { init(); }); ST.refresh(); }
+  function stop() {
+    if (mm) { mm.revert(); mm = null; }
+    if (ctx) { ctx.revert(); ctx = null; }
+    ST.getAll().forEach(function (st) { st.kill(); });
   }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start();
+  window.KPH = window.KPH || {};
+  window.KPH.motion = { start: run, stop: stop };
+
+  /* keep trigger positions honest as lazy images and fonts settle */
+  window.addEventListener("load", function () { ST.refresh(); });
+  if ("ResizeObserver" in window) {
+    var lastH = 0, rt;
+    new ResizeObserver(function () {
+      var h = document.documentElement.scrollHeight;
+      if (Math.abs(h - lastH) < 40) return;
+      lastH = h; clearTimeout(rt); rt = setTimeout(function () { if (started) ST.refresh(); }, 250);
+    }).observe(document.body);
+  }
+
+  function first() {
+    if (window.__kphReady) run();
+    else document.addEventListener("kph:ready", run, { once: true });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(first); else first();
 })();
