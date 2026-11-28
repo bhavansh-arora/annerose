@@ -30,7 +30,7 @@
     var pre = $(".preloader");
     if (!pre || doc.classList.contains("no-preloader") || getComputedStyle(pre).display === "none") { ready(); return; }
     var bar = $(".preloader__bar i", pre), count = $(".preloader__count span", pre), track = $(".preloader__track", pre);
-    var start = performance.now(), dur = reduce ? 200 : 1500, lastW = -1;
+    var start = performance.now(), dur = reduce ? 200 : 1000, lastW = -1;
     (function tick(now) {
       var p = Math.min(1, (now - start) / dur);
       var e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
@@ -40,7 +40,7 @@
       if (w !== lastW && track) { track.style.setProperty("--w", w); lastW = w; }
       if (p < 1) return requestAnimationFrame(tick);
       try { sessionStorage.setItem("kph_seen", "1"); } catch (err) {}
-      setTimeout(function () { pre.classList.add("is-done"); setTimeout(ready, 450); }, 260);
+      setTimeout(function () { pre.classList.add("is-done"); setTimeout(ready, 300); }, 120);
     })(start);
   })();
 
@@ -125,9 +125,16 @@
       if (window.__lenis) window.__lenis.scrollTo(0, { immediate: true, force: true });
       window.scrollTo(0, 0);
       initPage();
-      lift();
       if (window.KPH && window.KPH.motion) window.KPH.motion.start();
-      if (url.hash) setTimeout(function () { scrollToHash(url.hash); }, 1300);
+      if (url.hash) {
+        var tgt = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+        if (tgt) {
+          if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+          var ty = tgt.getBoundingClientRect().top + window.scrollY - 90;
+          if (window.__lenis) window.__lenis.scrollTo(ty, { immediate: true, force: true }); else window.scrollTo(0, ty);
+        }
+      }
+      lift();
     }).catch(function () { hardGo(url.href, name); });
   }
   if (curtain) {
@@ -175,7 +182,11 @@
       if (y > 320 && y > lastY + 2 && !doc.classList.contains("menu-open")) header.classList.add("is-hidden");
       else if (y < lastY - 2 || y <= 320) header.classList.remove("is-hidden");
     }
-    if (dock) dock.classList.toggle("is-hidden", nearFooter || y < 200);
+    if (dock) {
+      if (nearFooter || y < 200) dock.classList.add("is-hidden");
+      else if (y > lastY + 4) dock.classList.add("is-hidden");
+      else if (y < lastY - 4) dock.classList.remove("is-hidden");
+    }
     lastY = y;
   }
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });

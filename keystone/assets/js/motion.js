@@ -18,7 +18,7 @@
     doc.classList.add("motion-off");
     $$("[data-hero-split]").forEach(function (h) { h.style.visibility = "visible"; });
     $$("[data-count]").forEach(function (el) { el.textContent = el.getAttribute("data-count"); });
-    $$(".hl").forEach(function (h) { h.classList.add("is-on"); });
+    $$(".hl, .bars, .ledger, .reach__list, .ptable").forEach(function (h) { h.classList.add("is-on"); });
     window.KPH = window.KPH || {};
     window.KPH.motion = { start: function () {}, stop: function () {} };
     return;
@@ -269,8 +269,8 @@
     });
 
     /* ---------- cards: staggered rise ---------- */
-    gsap.set("[data-reveal]", { y: 36, scale: .985 });
-    ST.batch("[data-reveal]", {
+    if ($("[data-reveal]")) gsap.set("[data-reveal]", { y: 36, scale: .985 });
+    if ($("[data-reveal]")) ST.batch("[data-reveal]", {
       start: "top 99%", once: true,
       onEnter: function (els) { gsap.to(els, { opacity: 1, y: 0, scale: 1, duration: .6, stagger: .06, ease: "power3.out", overwrite: true, clearProps: "transform" }); }
     });
@@ -323,7 +323,7 @@
       if (!end) { el.textContent = "0"; return; }
       gsap.to(o, { v: end, duration: 2, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 95%", once: true }, onUpdate: function () { el.textContent = Math.round(o.v); } });
     });
-    $$(".statbar:not(.hero .statbar) dt, .panel__stats dt, .case__stats dd, .study__stats dd, .tl time, .ptile__mw, .mega-num, .reach__num").forEach(function (el) {
+    $$(".statbar:not(.hero .statbar) dt, .mega-num").forEach(function (el) {
       if (!el.closest("[hidden]")) countUp(el);
     });
 

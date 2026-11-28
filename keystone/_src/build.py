@@ -111,6 +111,15 @@ def write_seo(pages):
     (ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
 
 
+def keep_units(html):
+    """Non-breaking space between a number and its unit in visible text (3.9 MW, 20 kW, 5 acres)."""
+    parts = re.split(r"(<script.*?</script>|<[^>]+>)", html, flags=re.S)
+    for i, p in enumerate(parts):
+        if not p.startswith("<"):
+            parts[i] = re.sub(r"(\d)\s+(MW|kW|kWh|MWh|acres|yrs|years|miles)\b", r"\1&nbsp;\2", p)
+    return "".join(parts)
+
+
 def responsive_images(html):
     """Give every photo a srcset of the pre-sized variants (480/960/1440 + original)
     and async decoding, so phones and laptops never decode a 2000px file they
@@ -128,7 +137,7 @@ def responsive_images(html):
         srcset = ", ".join(f"assets/img/{name}-{w}.webp {w}w" for w in IMG_WIDTHS) + f", assets/img/{name}.webp {full_w}w"
         extra = f' srcset="{srcset}"'
         if "sizes=" not in tag:
-            extra += ' sizes="(max-width: 760px) 92vw, 48vw"'
+            extra += ' sizes="(max-width: 1024px) 92vw, 48vw"'
         if "decoding=" not in tag:
             extra += ' decoding="async"'
         return tag[:-1].rstrip("/").rstrip() + extra + ">"
@@ -152,11 +161,13 @@ def build():
         meta["site_url"] = SITE_URL
         meta["build"] = BUILD_ID
         meta.setdefault("robots", "index, follow")
+        meta.setdefault("cta_img", {"index.html": "rooftop-sunset", "solutions.html": "ground-clouds", "utility-scale.html": "symmetry",
+                                    "projects.html": "utility-aerial", "about.html": "array-blue", "news.html": "carport"}.get(page.name, "rooftop-sunset"))
         meta["faq_schema"] = faq_schema(body)
         meta.setdefault("htmlclass", "")
         html = render(layout, meta)
         html = html.replace("{{BODY}}", render(body, meta))
-        (ROOT / page.name).write_text(responsive_images(html))
+        (ROOT / page.name).write_text(keep_units(responsive_images(html)))
         print("built", page.name)
         if "noindex" not in meta.get("robots", "") and page.name != "404.html":
             indexed.append(page.name)
